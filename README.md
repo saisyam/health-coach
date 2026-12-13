@@ -10,6 +10,15 @@ explained by a model running on your own computer.
 - **The tools do the maths.** Summaries are computed in code, so a small local
   model only has to explain them.
 
+> **Not medical advice.** health-mcp shows patterns in data from consumer
+> wearables for general wellness. It does not diagnose, treat, cure or prevent
+> any condition, and it is not a medical device or a substitute for a doctor or
+> a sleep study. Wrist and ring sensors miss and smooth over events that
+> clinical tests detect. Summaries and model answers can be wrong. Don't start,
+> stop or change any treatment (including CPAP settings or medication) based on
+> it. If you are worried about your health, talk to a qualified healthcare
+> professional; in an emergency, call your local emergency number.
+
 Providers:
 
 - **Oura**: sleep, readiness, HRV, breathing disturbance index, cardiovascular age.
@@ -85,3 +94,8 @@ synthetic data points shaped like the documented responses:
 
 Early. Oura works against its sandbox. Google Health has pulled a real night
 from a Fitbit Air (2026-12-06). Runs on Python 3.10+ with mcp 1.x or 2.x; tested with LM Studio and Granite 4.2 8B (MLX, 4-bit).
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE). Provided "as is", without
+warranty of any kind; see the license and the disclaimer above.
