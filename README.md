@@ -40,6 +40,9 @@ Each provider's nights are stored separately: different sensors, different basel
 | `log_cpap` | Save a night's CPAP results (usage, events/hr, seal, mask-offs, mask, when it came off) |
 | `log_vitals` | Save weight, BP (pass every reading; it drops the first of three and averages), waist, body fat |
 | `recent_logs` | Logged CPAP and vitals by day, with averages |
+| `list_lab_files` | Lab reports in the person's labs folder and whether each is imported |
+| `import_lab_report` | Reads a report with Docling: preview first, saves only with `confirm=True` |
+| `lab_results` | Latest value per test with earlier values (same test and unit) |
 | `today` | Today's date, so "last night" resolves correctly |
 | `heart_health` | Lowest sleeping or resting HR and HRV by night, Oura cardiovascular age |
 
@@ -60,6 +63,37 @@ entry. Set `HEALTH_MCP_CSV_DIR` to also update `<dir>/<person>/cpap.csv` and
 Ask from the terminal, with tool calls shown:
 
     python -m health_mcp.ask --people me "BP 131/88, 122/92, 122/88; CPAP 6:54, 0.7 events"
+
+## Lab reports
+
+    pip install -e ".[labs]"     # adds Docling (IBM, Apache 2.0), for PDFs and scans
+
+Put C-CDA XML files, or single report PDFs (or DOCX, HTML, scans), in the person's labs folder
+(`$HEALTH_MCP_LABS_DIR/<person>`, else `$HEALTH_MCP_CSV_DIR/<person>/labs`).
+Docling extracts the tables on your computer, OCR'ing scans; the importer
+finds the test, result, flag, units and reference-range columns and maps
+common test names (HbA1c, LDL, ALT, vitamin D...) to one code so results
+from different labs line up. The tools can't read files outside that folder.
+
+**Best source: your portal's C-CDA export.** Most US patient portals (healow,
+MyChart and others) can download your record as C-CDA / CCD XML ("download
+my health record"). It holds every result with its LOINC code, unit,
+reference range, flag and collection date, so nothing is guessed from page
+layout, and it needs no Docling. One file can cover years of blood draws;
+clinic vital signs are kept separate from home readings, urinalysis results
+get their own codes, and results already stored from an overlapping export
+are skipped.
+
+Every import is previewed first; nothing is saved until confirmed. Re-importing
+the same file is ignored. Docling downloads its models once; after that it
+runs offline. From the terminal:
+
+    python -m health_mcp.labs import report.pdf --person me          # preview
+    python -m health_mcp.labs import report.pdf --person me --yes    # save
+    python -m health_mcp.labs show --person me --test hba1c
+
+Tests: `python tests/check_labs.py` (synthetic reports in `tests/fixtures`,
+made with `tests/make_fixtures.py`).
 
 ## Connect
 

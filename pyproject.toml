@@ -7,6 +7,10 @@ requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 dependencies = ["mcp>=1.2,<3", "duckdb>=1.1"]
 
+[project.optional-dependencies]
+labs = ["docling>=2"]   # lab report import
+dev = ["reportlab"]       # tests/make_fixtures.py
+
 [project.scripts]
 health-mcp = "health_mcp.server:main"
 
