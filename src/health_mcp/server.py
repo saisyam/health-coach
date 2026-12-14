@@ -114,6 +114,53 @@ def _clean(row: dict) -> dict:
     return {k: v for k, v in row.items() if v is not None}
 
 
+# Plain names for fields a model would otherwise guess at ("avg_hr" read as resting heart rate).
+RENAME = {
+    "avg_hr": "average_heart_rate_while_asleep",
+    "lowest_hr": "lowest_heart_rate_while_asleep",
+    "resting_hr": "daily_resting_heart_rate",
+    "avg_hrv": "average_hrv_ms",
+    "spo2_avg": "spo2_average_overnight",
+    "breathing_disturbance_index": "breathing_disturbance_index",
+}
+
+DEVICE_LIMITS = {
+    "oura": {
+        "spo2": "Oura reports only a nightly SpO2 average. It has no minute readings, so it cannot show dips "
+                "below 90%; say nothing about dips from Oura.",
+    },
+    "google": {
+        "spo2": "Minute-level SpO2 (Fitbit/Pixel Watch); the spo2_* fields summarise it and oxygen_night gives times.",
+        "minutes_to_fall_asleep": "Not measured: Fitbit starts the night once you are already asleep.",
+        "daily_resting_heart_rate": "A Fitbit daily estimate, not the lowest overnight heart rate. Don't compare "
+                                    "it with Oura's lowest_heart_rate_while_asleep; they measure different things.",
+    },
+}
+
+TWO_DEVICES = ("These rows come from different devices that detect sleep and wakefulness differently, so their "
+               "times awake and asleep often disagree. Report each device separately and compare each with its "
+               "own history; never average them. Don't explain why they differ: the reasons aren't in the data.")
+
+
+def _explain(row: dict, bdi_history: list[int] | None = None) -> dict:
+    """A night row with plain field names, what the device can't measure, and context for the BDI."""
+    provider = row.get("provider")
+    out = {RENAME.get(k, k): (round(v, 1) if isinstance(v, float) else v) for k, v in _clean(row).items()}
+    if provider == "oura" and row.get("breathing_disturbance_index") is not None:
+        out["breathing_disturbance_index"] = analysis.bdi_context(row["breathing_disturbance_index"],
+                                                                  bdi_history or [])
+    if provider in DEVICE_LIMITS:
+        out["what_this_device_cannot_tell"] = DEVICE_LIMITS[provider]
+    return out
+
+
+def _bdi_history(person: str, day: str, nights: int = 28) -> list[int]:
+    end = date.fromisoformat(day)
+    rows = _store.nights(person, (end - timedelta(days=nights)).isoformat(),
+                         (end - timedelta(days=1)).isoformat(), "oura")
+    return [r["breathing_disturbance_index"] for r in rows if r.get("breathing_disturbance_index") is not None]
+
+
 @mcp.tool()
 @_with_db
 def sleep_night(person: str = PEOPLE[0], day: str = "") -> dict:
@@ -122,9 +169,14 @@ def sleep_night(person: str = PEOPLE[0], day: str = "") -> dict:
     breathing rate, and breathing or SpO2 measures. ``day`` is the morning date
     (YYYY-MM-DD); empty means last night."""
     end = date.fromisoformat(day) if day else date.today()
-    rows = [_clean(n) for n in _nights(person, 1, end)]
-    return {"day": end.isoformat(), "by_device": rows} if rows else {"day": end.isoformat(),
-                                                                    "note": "No sleep recorded."}
+    nights = _nights(person, 1, end)
+    if not nights:
+        return {"day": end.isoformat(), "note": "No sleep recorded."}
+    history = _bdi_history(person, end.isoformat())
+    out = {"day": end.isoformat(), "by_device": [_explain(n, history) for n in nights]}
+    if len(nights) > 1:
+        out["devices_note"] = TWO_DEVICES
+    return out
 
 
 @mcp.tool()
@@ -133,7 +185,12 @@ def sleep_trend(person: str = PEOPLE[0], days: int = 28, provider: str = "") -> 
     """The last 7 nights against the person's own earlier baseline, from one
     wearable (``provider`` oura or google; empty picks the first connected)."""
     p = _pick(person, provider)
-    return {"provider": p, **analysis.trend(_nights(person, max(days, 8), provider=p))}
+    tr = analysis.trend(_nights(person, max(days, 8), provider=p))
+    tr["metrics"] = {RENAME.get(k, k): v for k, v in tr["metrics"].items()}
+    out = {"provider": p, **tr}
+    if p in DEVICE_LIMITS:
+        out["what_this_device_cannot_tell"] = DEVICE_LIMITS[p]
+    return out
 
 
 @mcp.tool()
