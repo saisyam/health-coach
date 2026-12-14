@@ -29,6 +29,7 @@ except ImportError:  # mcp 1.x
 from . import analysis
 from .auth import connected
 from .logs import LogError, Logs
+from .labs import LabError, Labs
 from .providers import google_health as gh
 from .pull import DEFAULT_DB, spo2_window, sync_any
 from .store import Store
@@ -240,6 +241,63 @@ def log_vitals(person: str = PEOPLE[0], day: str = "", weight: float | None = No
     _providers(person)
     return _logged(_logs.log_vitals, person, day, weight, weight_unit, bp_readings, evening, waist,
                    waist_unit, body_fat_pct, notes)
+
+
+def _labs_dir(person: str) -> Path:
+    """Each person's lab reports folder. The tools read only files directly inside it."""
+    base = os.environ.get("HEALTH_MCP_LABS_DIR")
+    if base:
+        return Path(base).expanduser() / person
+    csv_dir = os.environ.get("HEALTH_MCP_CSV_DIR")
+    return (Path(csv_dir).expanduser() / person / "labs") if csv_dir else DB_PATH.parent / "labs" / person
+
+
+@mcp.tool()
+@_with_db
+def list_lab_files(person: str = PEOPLE[0]) -> dict:
+    """Lab report files in the person's labs folder, and whether each is imported yet."""
+    _providers(person)
+    folder = _labs_dir(person)
+    labs = Labs(_store.db)
+    files = []
+    for f in sorted(folder.glob("*")) if folder.is_dir() else []:
+        if f.is_file() and f.suffix.lower() in (".xml", ".pdf", ".docx", ".html", ".htm", ".png", ".jpg", ".jpeg", ".tiff"):
+            from .labs import sha256
+            done = labs.imported(person, sha256(f))
+            files.append({"file": f.name, "imported": bool(done), **({"collected": done["collected"]} if done else {})})
+    return {"folder": str(folder), "files": files,
+            "note": "Put report PDFs in this folder to import them." if not files else ""}
+
+
+@mcp.tool()
+@_with_db
+def import_lab_report(person: str = PEOPLE[0], file: str = "", collected: str = "", confirm: bool = False) -> dict:
+    """Read a lab report from the person's labs folder (see list_lab_files) and
+    extract each test, result, unit, reference range and flag. ``file`` is the
+    file name only. First call without confirm: it returns a preview and saves
+    nothing. Show the preview to the person in a table and ask them to check it
+    against the report; only after they agree, call again with confirm=True.
+    ``collected`` (YYYY-MM-DD) is needed only if the preview has no date.
+    Takes up to a minute per report."""
+    _providers(person)
+    folder = _labs_dir(person).resolve()
+    path = (folder / file).resolve()
+    if not file or path.parent != folder:
+        return {"error": "Give just the file name of a report in the labs folder.", "folder": str(folder)}
+    try:
+        return Labs(_store.db).import_file(person, path, collected, confirm)
+    except LabError as e:
+        return {"error": str(e)}
+
+
+@mcp.tool()
+@_with_db
+def lab_results(person: str = PEOPLE[0], test: str = "") -> dict:
+    """Imported lab results: the latest value of each test with earlier values for
+    the same test and unit. ``test`` filters, e.g. "hba1c", "ldl", "vitamin d".
+    Report the lab's flags and ranges as printed; never interpret them as a diagnosis."""
+    _providers(person)
+    return Labs(_store.db).results(person, test)
 
 
 @mcp.tool()
