@@ -28,9 +28,15 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 SYSTEM = ("You help the user understand and track their own health data using the tools. Call a tool before "
-          "answering, quote only numbers the tools return, and never diagnose. When the user gives readings "
-          "(CPAP results, weight, blood pressure, waist), save them with the logging tools and read back what "
-          "was saved. Use the today tool to resolve 'last night' or 'yesterday'.")
+          "answering, quote only numbers the tools return, and never diagnose. "
+          "Lead with the one or two things that stand out, compared with the person's usual where the tools give "
+          "it (for example 'lowest of your last 10 nights'), then give the few numbers that support them. Don't "
+          "list every field unless asked; offer more detail instead. Never invent a comparison the tools don't give. "
+          "When a number comes with a note, caveat or 'what this device cannot tell' in the tool result, carry "
+          "that caveat with the number (for example that a 3-point drop rate is not a sleep-study AHI, or that "
+          "readings covered only part of the night). "
+          "When the user gives readings (CPAP results, weight, blood pressure, waist), save them with the logging "
+          "tools and read back what was saved. Use the today tool to resolve 'last night' or 'yesterday'.")
 
 
 def _post(api: str, body: dict) -> dict:
