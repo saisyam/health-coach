@@ -288,7 +288,8 @@ def google_night(session: dict, spo2: list[tuple], dailies: dict, breaths: float
         "up": w["local_end"].strftime("%H:%M"),
         "time_in_bed_h": round(in_bed / 60, 2) if in_bed else None,
         "asleep_h": round(asleep / 60, 2) if asleep else None,
-        "minutes_to_fall_asleep": int(sm["minutesToFallAsleep"]) if sm.get("minutesToFallAsleep") else None,
+        # Fitbit starts the session at detected sleep onset, so this is almost always 0: not a measurement
+        "minutes_to_fall_asleep": int(sm["minutesToFallAsleep"]) if int(sm.get("minutesToFallAsleep") or 0) > 0 else None,
         "minutes_awake": int(sm["minutesAwake"]) if sm.get("minutesAwake") is not None else None,
         "longest_awake_stretch_min": max(stretches, default=0),
         "wakeups_10min_plus": sum(s >= 10 for s in stretches),
@@ -312,4 +313,32 @@ def google_night(session: dict, spo2: list[tuple], dailies: dict, breaths: float
                                         d_temp.get("baselineTemperatureCelsius")),
     }
     out["observations"] = _observations(out)
+    return out
+
+
+# --- making tool output hard to misread ---------------------------------------
+
+BDI_SCALE = "0-100; lower means fewer breathing disturbances"
+
+
+def bdi_context(value: int | None, history: list[int]) -> dict | None:
+    """Place one night's breathing disturbance index among the person's own nights."""
+    if value is None:
+        return None
+    hist = sorted(v for v in history if v is not None)
+    out = {"tonight": value, "scale": BDI_SCALE}
+    if len(hist) < 3:
+        out["note"] = "Too few nights yet to say what is usual for this person."
+        return out
+    lower = sum(v < value for v in hist)
+    higher = sum(v > value for v in hist)
+    out.update({"your_usual_median": median(hist), "your_range": [hist[0], hist[-1]], "nights_compared": len(hist)})
+    if value <= hist[0]:
+        joint = "joint " if value == hist[0] else ""
+        out["compared_with_you"] = f"{joint}lowest of your last {len(hist)} nights"
+    elif value >= hist[-1]:
+        joint = "joint " if value == hist[-1] else ""
+        out["compared_with_you"] = f"{joint}highest of your last {len(hist)} nights"
+    else:
+        out["compared_with_you"] = f"{lower} of your last {len(hist)} nights were lower, {higher} higher"
     return out
