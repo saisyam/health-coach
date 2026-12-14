@@ -10,6 +10,8 @@ which makes it handy for checking whether a model reads the tools faithfully.
 
     --api URL   default http://localhost:1234/v1 (or $HEALTH_MCP_LLM_API)
     --model ID  default: the first chat model the server has loaded
+    --config    MCP config whose "health" server settings to use (default
+                ~/.lmstudio/mcp.json), so answers match the chat app
 """
 
 from __future__ import annotations
@@ -47,9 +49,30 @@ def _default_model(api: str) -> str:
     return chat[0]
 
 
-async def ask(question: str, api: str, model: str, people: str, max_turns: int = 6) -> str:
+LMSTUDIO_MCP = Path.home() / ".lmstudio" / "mcp.json"
+
+
+def server_env(config: Path | None) -> dict:
+    """The health server's settings from an MCP config (LM Studio's by default),
+    so the terminal sees the same database and folders as the chat app.
+    Variables already set in the shell win."""
+    env: dict = {}
+    if config and config.exists():
+        servers = json.loads(config.read_text()).get("mcpServers", {})
+        entry = servers.get("health") or next(
+            (s for s in servers.values() if "health-mcp" in str(s.get("command", ""))), {})
+        env = dict(entry.get("env") or {})
+    return {**env, **{k: v for k, v in os.environ.items() if k.startswith("HEALTH_MCP_")}}
+
+
+async def ask(question: str, api: str, model: str, people: str, max_turns: int = 6,
+              config: Path | None = LMSTUDIO_MCP) -> str:
     server = Path(sys.executable).with_name("health-mcp")
-    params = StdioServerParameters(command=str(server), env={**os.environ, "HEALTH_MCP_PEOPLE": people})
+    extra = server_env(config)
+    people = people or extra.get("HEALTH_MCP_PEOPLE", "me")
+    print(f"  (database: {extra.get('HEALTH_MCP_DB', '~/.health-mcp/health.duckdb (default)')})", file=sys.stderr)
+    params = StdioServerParameters(command=str(server),
+                                   env={**os.environ, **extra, "HEALTH_MCP_PEOPLE": people})
     async with stdio_client(params) as (r, w):
         async with ClientSession(r, w) as s:
             await s.initialize()
@@ -81,9 +104,11 @@ def main() -> None:
     ap.add_argument("question")
     ap.add_argument("--api", default=os.environ.get("HEALTH_MCP_LLM_API", "http://localhost:1234/v1"))
     ap.add_argument("--model")
-    ap.add_argument("--people", default=os.environ.get("HEALTH_MCP_PEOPLE", "me"))
+    ap.add_argument("--people", default=os.environ.get("HEALTH_MCP_PEOPLE", ""))
+    ap.add_argument("--config", type=Path, default=LMSTUDIO_MCP,
+                    help="MCP config to take the server's settings from (default: LM Studio's)")
     a = ap.parse_args()
-    print(asyncio.run(ask(a.question, a.api, a.model or _default_model(a.api), a.people)))
+    print(asyncio.run(ask(a.question, a.api, a.model or _default_model(a.api), a.people, config=a.config)))
 
 
 if __name__ == "__main__":
