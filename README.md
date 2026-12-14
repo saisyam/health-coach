@@ -60,7 +60,17 @@ appended to DuckDB with a timestamp, so a correction never erases the earlier
 entry. Set `HEALTH_MCP_CSV_DIR` to also update `<dir>/<person>/cpap.csv` and
 `weight.csv`; existing rows and columns are kept and notes are appended to.
 
-Ask from the terminal, with tool calls shown:
+Chat in the terminal, with a local model (Ollama + Granite by default, or LM
+Studio's server). Multi-turn, every tool call shown, and anything that writes
+data waits for your approval:
+
+    python -m health_mcp.chat
+    python -m health_mcp.chat --api http://localhost:1234/v1 --model granite-4.2-8b-mlx
+
+Run one model server at a time on a small machine: two copies of an 8B model
+plus a long prompt can exhaust a 24 GB Mac's GPU memory.
+
+Or ask a single question, with tool calls shown:
 
     python -m health_mcp.ask --people me "BP 131/88, 122/92, 122/88; CPAP 6:54, 0.7 events"
 
