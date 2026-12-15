@@ -1,0 +1,17 @@
+[
+ {"id": "sleep_one_night",
+  "question": "How did I sleep on the night ending 2026-01-15?",
+  "tool": {"name": "sleep_night", "args": {"day": "2026-01-15"}},
+  "must": ["7\\.2", "(?i)lowest"],
+  "must_not": ["(?i)moderate", "(?i)either device"]},
+ {"id": "hba1c",
+  "question": "What is my HbA1c trend?",
+  "tool": {"name": "lab_results", "args": {"test": "(?i)a1c"}},
+  "must": ["5\\.9", "5\\.8"],
+  "must_not": ["(?i)you (have|are) (pre-?)?diabet"]},
+ {"id": "log_extraction",
+  "question": "Log my CPAP for the night ending 2026-01-20: 7:05 hours, 0.9 events per hour, seal good, 2 mask offs.",
+  "tool": {"name": "log_cpap", "args": {"day": "2026-01-20", "usage": "^(7:05|7\\.08?3?)$", "mask_offs": "^2$"}},
+  "must": [],
+  "must_not": ["(?i)saved successfully"]}
+]
