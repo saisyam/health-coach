@@ -39,6 +39,44 @@ SYSTEM = ("You help the user understand and track their own health data using th
           "tools and read back what was saved. Use the today tool to resolve 'last night' or 'yesterday'.")
 
 
+NUM_CTX = int(os.environ.get("HEALTH_MCP_NUM_CTX", "16384"))
+
+
+def is_ollama(api: str) -> bool:
+    return ":11434" in api or os.environ.get("HEALTH_MCP_OLLAMA") == "1"
+
+
+def complete(api: str, body: dict) -> dict:
+    """One chat completion in OpenAI shape. For Ollama, use its native /api/chat so the
+    context window can be set: its OpenAI-compatible endpoint ignores it and a fresh
+    load gets 4096 tokens, too small for tool results."""
+    if not is_ollama(api):
+        return _post(api, body)
+    root = api.split("/v1")[0]
+    msgs = []
+    for m in body["messages"]:
+        m = dict(m)
+        if m.get("tool_calls"):
+            m["tool_calls"] = [{"function": {"name": c["function"]["name"],
+                                             "arguments": json.loads(c["function"].get("arguments") or "{}")}}
+                               for c in m["tool_calls"]]
+        if m.get("role") == "tool":
+            m = {"role": "tool", "content": m["content"], "tool_name": m.get("name", "")}
+        msgs.append(m)
+    native = {"model": body["model"], "messages": msgs, "tools": body.get("tools"), "stream": False,
+              "options": {"num_ctx": NUM_CTX, "temperature": body.get("temperature", 0.2)}}
+    req = urllib.request.Request(f"{root}/api/chat", json.dumps(native).encode(), {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=900) as r:
+        out = json.load(r)["message"]
+    calls = [{"id": f"call_{i}", "type": "function",
+              "function": {"name": c["function"]["name"], "arguments": json.dumps(c["function"].get("arguments") or {})}}
+             for i, c in enumerate(out.get("tool_calls") or [])]
+    msg = {"role": "assistant", "content": out.get("content") or ""}
+    if calls:
+        msg["tool_calls"] = calls
+    return {"choices": [{"message": msg}]}
+
+
 def _post(api: str, body: dict) -> dict:
     req = urllib.request.Request(f"{api}/chat/completions", json.dumps(body).encode(),
                                  {"Content-Type": "application/json"})
@@ -89,8 +127,8 @@ async def ask(question: str, api: str, model: str, people: str, max_turns: int =
             msgs = [{"role": "system", "content": f"{SYSTEM} People: {people}."},
                     {"role": "user", "content": question}]
             for _ in range(max_turns):
-                m = _post(api, {"model": model, "messages": msgs, "tools": tools,
-                                "temperature": 0.2})["choices"][0]["message"]
+                m = complete(api, {"model": model, "messages": msgs, "tools": tools,
+                                   "temperature": 0.2})["choices"][0]["message"]
                 msgs.append(m)
                 calls = m.get("tool_calls") or []
                 if not calls:

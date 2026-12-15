@@ -29,7 +29,7 @@ from pathlib import Path
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from .ask import LMSTUDIO_MCP, SYSTEM, _post, server_env
+from .ask import LMSTUDIO_MCP, SYSTEM, complete, server_env
 
 OLLAMA = "http://localhost:11434/v1"
 PREFERRED_MODELS = ("granite4.2:8b", "granite-4.2-8b-mlx")
@@ -83,12 +83,17 @@ async def ask_yes(prompt: str) -> bool:
     return answer.strip().lower() in ("y", "yes")
 
 
-async def turn(session, api: str, model: str, history: list[dict], tools: list[dict], verbose: bool) -> str:
-    """Run one user question to an answer, executing tool calls on the way."""
+async def turn(session, api: str, model: str, history: list[dict], tools: list[dict], verbose: bool,
+               approve=None, on_call=None) -> str:
+    """Run one user question to an answer, executing tool calls on the way.
+    ``approve(name, args)`` decides write calls (default: ask in the terminal);
+    ``on_call(name, args)`` is told about every call (default: print it)."""
+    approve = approve or (lambda name, args: ask_yes("  Save this? [y/N] "))
+    on_call = on_call or show_call
     for _ in range(MAX_TURNS_PER_QUESTION):
         body = {"model": model, "messages": trim(history), "tools": tools, "temperature": 0.2}
         try:
-            msg = (await asyncio.to_thread(_post, api, body))["choices"][0]["message"]
+            msg = (await asyncio.to_thread(complete, api, body))["choices"][0]["message"]
         except urllib.error.HTTPError as e:
             return f"(model server error {e.code}: {e.read()[:200].decode(errors='replace')})"
         except (urllib.error.URLError, OSError) as e:
@@ -103,8 +108,8 @@ async def turn(session, api: str, model: str, history: list[dict], tools: list[d
                 args = json.loads(c["function"].get("arguments") or "{}")
             except json.JSONDecodeError:
                 args = {}
-            show_call(name, args)
-            if writes_data(name, args) and not await ask_yes("  Save this? [y/N] "):
+            on_call(name, args)
+            if writes_data(name, args) and not await approve(name, args):
                 text = json.dumps({"written": False, "note": "The person declined; nothing was saved. "
                                                             "Ask what to change."})
             else:
@@ -114,7 +119,7 @@ async def turn(session, api: str, model: str, history: list[dict], tools: list[d
                     text = text[:MAX_TOOL_CHARS] + "\n...(cut to fit the model's context)"
                 if verbose:
                     print("  " + text[:1500].replace("\n", "\n  "))
-            history.append({"role": "tool", "tool_call_id": c.get("id") or name, "content": text})
+            history.append({"role": "tool", "tool_call_id": c.get("id") or name, "name": name, "content": text})
     return "(stopped: too many tool calls for one question)"
 
 

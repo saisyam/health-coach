@@ -105,6 +105,21 @@ runs offline. From the terminal:
 Tests: `python tests/check_labs.py` (synthetic reports in `tests/fixtures`,
 made with `tests/make_fixtures.py`).
 
+## Evaluating models
+
+    python -m health_mcp.eval my_cases.json --model granite4.2:8b --model qwen3.5:4b --repeat 3
+
+Scores local models on fixed questions: the right tool and arguments, the
+numbers the answer must contain, and claims it must not make (a diagnosis, an
+invented comparison, one device's data credited to another). Write calls are
+always declined, so an evaluation never changes stored data. Cases hold your
+real values, so keep them outside the repository; `eval_cases.example.json`
+shows the format. `--rescore` re-scores saved answers after you edit cases.
+
+With Ollama, requests go through its native API with a 16K context
+(`HEALTH_MCP_NUM_CTX`): its OpenAI-compatible endpoint ignores the context
+size, and a fresh load gets 4096 tokens, too few for tool results.
+
 ## Connect
 
 **Oura.** Register a free app at cloud.ouraring.com (My Applications) with
