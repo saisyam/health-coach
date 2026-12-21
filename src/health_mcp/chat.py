@@ -84,7 +84,7 @@ async def ask_yes(prompt: str) -> bool:
 
 
 async def turn(session, api: str, model: str, history: list[dict], tools: list[dict], verbose: bool,
-               approve=None, on_call=None) -> str:
+               approve=None, on_call=None, declined_note: str | None = None) -> str:
     """Run one user question to an answer, executing tool calls on the way.
     ``approve(name, args)`` decides write calls (default: ask in the terminal);
     ``on_call(name, args)`` is told about every call (default: print it)."""
@@ -110,8 +110,8 @@ async def turn(session, api: str, model: str, history: list[dict], tools: list[d
                 args = {}
             on_call(name, args)
             if writes_data(name, args) and not await approve(name, args):
-                text = json.dumps({"written": False, "note": "The person declined; nothing was saved. "
-                                                            "Ask what to change."})
+                text = json.dumps({"written": False, "note": declined_note or
+                                   "The person declined; nothing was saved. Ask what to change."})
             else:
                 res = await session.call_tool(name, args)
                 text = res.content[0].text if res.content else ""
