@@ -10,6 +10,7 @@ dependencies = ["mcp>=1.2,<3", "duckdb>=1.1"]
 [project.optional-dependencies]
 labs = ["docling>=2"]   # lab report import
 dev = ["reportlab"]       # tests/make_fixtures.py
+ui = ["gradio>=5"]        # python -m health_mcp.web, the chat page
 
 [project.scripts]
 health-mcp = "health_mcp.server:main"
