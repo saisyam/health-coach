@@ -67,6 +67,15 @@ data waits for your approval:
     python -m health_mcp.chat
     python -m health_mcp.chat --api http://localhost:1234/v1 --model granite-4.2-8b-mlx
 
+Or chat in the browser, with the same prompt, tools and model. The page is
+served on 127.0.0.1 only, with Gradio's analytics and share links off and no
+web fonts. When the model wants to save something, the page lists exactly what
+would be written and waits for a Save button:
+
+    pip install -e ".[ui]"
+    python -m health_mcp.web                     # http://127.0.0.1:7860
+    python -m health_mcp.web --model qwen3.5:4b
+
 Run one model server at a time on a small machine: two copies of an 8B model
 plus a long prompt can exhaust a 24 GB Mac's GPU memory.
 
